@@ -4,6 +4,7 @@
 - Publisher metadata: AzerothWorks.
 - Public GitHub issue tracker configured in the bug reporter.
 - Documentation and proposed usage terms added.
+- Added the optional Ko-fi support link to the GitHub README only.
 - No changes to profession planning logic.
 - Lua syntax checked; live client not tested.
 

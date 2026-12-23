@@ -15,6 +15,15 @@ Download the addon ZIP from [Releases](https://github.com/AzerothWorks/Professio
 ## Support
 Use `/ph bug`, generate a report, review it and copy it into [GitHub Issues](https://github.com/AzerothWorks/ProfessionHelper/issues). Nothing is sent automatically. Remove personal information before posting.
 
+## Support AzerothWorks
+ProfessionHelper and all AzerothWorks addons are free to download and use. All features are available to everyone.
+
+If you enjoy our work and would like to help support ongoing development, maintenance and development costs, you can leave a completely optional contribution on Ko-fi.
+
+**[Support AzerothWorks on Ko-fi](https://ko-fi.com/azerothworks)**
+
+Donations are never required and do not unlock any addon features.
+
 ## Status
 Early release; live-client validation is still required. See the included README.txt for test history, limitations and data sources. Not affiliated with Blizzard or WoW Forever.
 
