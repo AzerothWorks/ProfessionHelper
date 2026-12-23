@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: ProfessionHelper
+## Notes-deDE: Berufs-, Material- und Herstellungshelfer für WoW Forever.
+## Notes: Unified professions leveling and crafting guide for WoW Forever.
+## Author: AzerothWorks
+## Version: 0.2.1
+## SavedVariablesPerCharacter: ProfessionHelperDB
+Locale.lua
+Data.lua
+Names.lua
+Profiles.lua
+Planner.lua
+Inventory.lua
+Tracker.lua
+Craft.lua
+Minimap.lua
+Auction.lua
+UI.lua
+Trainer.lua
+Navigation.lua
+BugReport.lua
+Wizard.lua
+Main.lua
