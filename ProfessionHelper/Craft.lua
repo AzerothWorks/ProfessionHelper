@@ -39,6 +39,11 @@ function A.CraftState(fullBatch)
         local c=n>=m[2] and "|cff72d59d" or "|cffff7777"
         materials[#materials+1]=(A.ItemName(m[1]) or tostring(m[1])).." "..c..n.."/"..m[2].."|r"
     end
+    if step.enchant then
+        t.available=max(0,bags)
+        t.now=min(t.estimate,t.available)
+        t.enchantLine=("Skill %d → %d  |  "..tr("Est. left: %d  |  Can do now: %d")):format(rank,t.goal,t.estimate,t.now)
+    end
     t.materials=table.concat(materials,"   |   ")
     if A.db.manualSkill then t.reason="manual" t.status=tr("Manual plan – press Auto to craft from your actual skill.") return t end
     local upgrade=A.Trainer and A.Trainer.RankInfo(cap)
@@ -107,6 +112,10 @@ function A.CraftState(fullBatch)
     local limit=A.Trainer and A.Trainer.CraftLimit(rank,cap)
     if limit then t.batch=min(t.batch,limit) end
     if cap and rank<cap then t.batch=min(t.batch,cap-rank) end
+    t.batch=A.Keep.Limit(step.output,step.out,t.batch)
+    if t.batch<1 then
+        t.reason="space" t.status=tr("Free bag space. Keep the marked components.") return t
+    end
     t.blocked=false
     t.status=tr("Ready: ")..t.available..tr(" possible with available materials.")
     return t
@@ -167,7 +176,8 @@ function A.SmeltState(rows,root)
     local count=call("GetCraftableCount",t.spell)
     if type(count)=="number" then possible=min(possible,max(0,floor(count))) end
     if possible<1 then t.reason="materials" return t end
-    t.batch=min(999,possible)
+    t.batch=A.Keep.Limit(t.id,t.out,min(999,possible))
+    if t.batch<1 then t.reason="space" end
     return t
 end
 function A.SmeltCurrent(expected)
@@ -195,7 +205,8 @@ function A.DrawCraft()
     A.displayedCraftPrep=t.prep~=nil
     f.craftTitle:SetText(t.step and ((t.prep and tr("Prepare: ") or "")..A.StepName(t.step)) or (done and tr("Goal reached") or A.ProfileName(A.Profile())))
     local progress=t.step and ("Skill "..t.rank.." → "..t.goal..tr("   |   approx. ")..t.estimate..tr(" crafts remaining")) or ""
-    if t.progress and not t.prep then
+    if t.enchantLine then progress=t.enchantLine
+    elseif t.progress and not t.prep then
         local i=t.progress
         progress="Guide: "..i.done.."/"..i.goal..tr(" crafted  |  ")
             ..tr("Missing ")..i.left..tr(" pcs.  |  Skill ")..t.rank.." → "..t.goal
@@ -206,7 +217,7 @@ function A.DrawCraft()
     end
     f.craftProgress:SetText(progress)
     if f.craftedInput then
-        local show=t.step and not t.step.gather and t.progress and not t.prep and not A.db.manualSkill
+        local show=t.step and not t.step.enchant and not t.step.gather and t.progress and not t.prep and not A.db.manualSkill
         f.craftedLabel:SetShown(show and true or false)
         f.craftedInput:SetShown(show and true or false)
         f.craftedSave:SetShown(show and true or false)

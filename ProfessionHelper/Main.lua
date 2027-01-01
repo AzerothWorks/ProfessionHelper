@@ -89,7 +89,8 @@ function A.FromSkill()
     return A.db.manualSkill or A.Skill(A.Profile().id) or 1
 end
 function A.Refresh()
-    if not A.db or not A.frame then return end
+    if not A.db then return end
+    if not A.frame then A.Keep.Update() return end
     local f=A.frame
     local steps=A.GetSteps(A.db)
     local from=A.FromSkill()
@@ -107,6 +108,7 @@ function A.Refresh()
     f.missing:SetChecked(A.db.onlyMissing)
     local owned=A.Owned()
     local counts,prep,active,prepIndex,progress=A.CurrentPlan(steps,from,A.db.target,owned,A.db.extras)
+    if actual==from and not A.db.manualSkill then A.Keep.Build(steps,actual,counts) else A.Keep.Update() end
     A.DrawSteps(steps,from,counts,prep,active,prepIndex,progress)
     local selected
     local previous=A.selected
@@ -269,14 +271,30 @@ local function schedule(delay)
         if not A.db then return end
         A.ScanBags()
         if A.bankOpen then A.ScanBank() end
-        if A.IsVisible() then A.Refresh() end
+        if A.IsVisible() then A.Refresh() else A.Keep.Update() end
     end)
 end
-events:RegisterEvent("ADDON_LOADED")
+-- Wait for all startup addons, regardless of load order.
+events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent",function(self,event,...)
-    if event=="ADDON_LOADED" then
-        local name=...
-        if name~="ProfessionHelper" then return end
+    if event=="PLAYER_LOGIN" then
+        self:UnregisterEvent("PLAYER_LOGIN")
+        SLASH_PROFESSIONHELPER1="/ph"
+        SLASH_PROFESSIONHELPER2="/professionhelper"
+        SLASH_PROFESSIONHELPER3="/profh"
+        local loaded=(C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        if loaded and loaded("ForeverProfessionMaster") then
+            local function explain()
+                if A.locale=="deDE" then
+                    say("Pausiert. Deaktiviere ForeverProfessionMaster unter Esc > AddOns und gib /reload ein.")
+                else
+                    say("Paused while ForeverProfessionMaster is active. Disable it in Esc > AddOns and type /reload to use ProfessionHelper.")
+                end
+            end
+            SlashCmdList.PROFESSIONHELPER=explain
+            explain()
+            return
+        end
         ProfessionHelperDB=ProfessionHelperDB or {}
         A.db=ProfessionHelperDB
         for k,v in pairs(defaults) do if A.db[k]==nil then A.db[k]=v end end
@@ -288,22 +306,18 @@ events:SetScript("OnEvent",function(self,event,...)
         end
         A.view="single"
         A.followCurrent=true
-        SLASH_PROFESSIONHELPER1="/ph"
-        SLASH_PROFESSIONHELPER2="/professionhelper"
-        SLASH_PROFESSIONHELPER3="/profh"
         SlashCmdList.PROFESSIONHELPER=command
-        for _,ev in ipairs({"GET_ITEM_INFO_RECEIVED","PLAYER_LOGIN","PLAYER_LOGOUT","PLAYER_LEVEL_UP","AUCTION_HOUSE_SHOW","ZONE_CHANGED_NEW_AREA","PLAYER_MAP_CHANGED","MAIL_SHOW","MAIL_CLOSED","MAIL_INBOX_UPDATE","PLAYER_ENTERING_WORLD","BAG_UPDATE","BAG_UPDATE_DELAYED","BANKFRAME_OPENED","BANKFRAME_CLOSED","PLAYERBANKSLOTS_CHANGED","BANK_TABS_CHANGED","SKILL_LINES_CHANGED","TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","NEW_RECIPE_LEARNED","QUEST_TURNED_IN","CHAT_MSG_SKILL","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_STOP","TRADE_SKILL_CRAFT_BEGIN","TRADE_SKILL_ITEM_CRAFTED_RESULT","UPDATE_TRADESKILL_CAST_STOPPED"}) do
+        for _,ev in ipairs({"GET_ITEM_INFO_RECEIVED","PLAYER_LOGOUT","PLAYER_LEVEL_UP","AUCTION_HOUSE_SHOW","ZONE_CHANGED_NEW_AREA","PLAYER_MAP_CHANGED","MAIL_SHOW","MAIL_CLOSED","MAIL_INBOX_UPDATE","PLAYER_ENTERING_WORLD","BAG_UPDATE","BAG_UPDATE_DELAYED","BANKFRAME_OPENED","BANKFRAME_CLOSED","PLAYERBANKSLOTS_CHANGED","BANK_TABS_CHANGED","SKILL_LINES_CHANGED","TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","NEW_RECIPE_LEARNED","QUEST_TURNED_IN","CHAT_MSG_SKILL","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_STOP","TRADE_SKILL_CRAFT_BEGIN","TRADE_SKILL_ITEM_CRAFTED_RESULT","UPDATE_TRADESKILL_CAST_STOPPED"}) do
             -- Register only events exposed by this client; no hard load error
             -- if an optional profession/bank event is renamed in a patch.
             pcall(self.RegisterEvent,self,ev)
         end
+        A.Keep.Init()
+        A.Vendor.Init()
+        self:RegisterEvent("MERCHANT_SHOW")
         A.AH.Init()
         A.Trainer.Init()
-        A.InitMinimap()
         say(tr("Loaded. Open with the minimap button or /ph. Visit your bank to save its inventory."))
-        schedule(0.5)
-    elseif event=="PLAYER_LOGOUT" then A.SaveProfile()
-    elseif event=="PLAYER_LOGIN" then
         if not A.db.profileID then
             local first=164
             for _,p in ipairs(A.profiles) do if A.Skill(p.id) then first=p.id break end end
@@ -312,6 +326,11 @@ events:SetScript("OnEvent",function(self,event,...)
         A.Tracker.Init(A.Skill(A.Profile().id))
         A.InitMinimap()
         schedule()
+    elseif event=="MERCHANT_SHOW" then
+        A.ScanBags()
+        A.Keep.Update()
+        A.Keep.Warn()
+    elseif event=="PLAYER_LOGOUT" then A.SaveProfile()
     elseif event=="AUCTION_HOUSE_SHOW" then
         A.Nav.Record("ah") schedule()
     elseif event=="MAIL_SHOW" then

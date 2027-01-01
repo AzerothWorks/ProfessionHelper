@@ -200,7 +200,7 @@ items({[7989]="Plans: Mithril Spurs",[7993]="Plans: Dazzling Mithril Rapier",[80
 A.profileByID={}
 for _,p in ipairs(A.profiles) do A.profileByID[p.id]=p end
 function A.Profile() return A.profileByID[A.db and A.db.profileID or 164] or A.profiles[1] end
-function A.GetSteps(settings)
+function A.GetSteps(settings,catalogOnly)
  local p=A.profileByID[settings and settings.profileID or A.Profile().id] or A.Profile()
  local s=p.steps(settings or {})
  if p.id==164 then
@@ -216,6 +216,7 @@ function A.GetSteps(settings)
    s[1].limitedStock=true
  end
  for _,v in ipairs(s) do if not v.gather then v.catalogSpell=v.spell end end
+ if catalogOnly then return s end
  if C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
   local ok,info=pcall(C_TradeSkillUI.GetBaseProfessionInfo)
   if ok and info and info.professionID==p.id then

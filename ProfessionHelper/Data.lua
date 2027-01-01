@@ -1,7 +1,7 @@
 ProfessionHelper = ProfessionHelper or {}
 local A=ProfessionHelper
 local tr=A.L
-A.version="0.2.1"
+A.version="0.2.5"
 A.source="https://www.wow-professions.com/forever"
 A.sourceDate="2026-12-22"
 A.items={

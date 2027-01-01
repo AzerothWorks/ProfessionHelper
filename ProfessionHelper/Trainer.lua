@@ -45,7 +45,8 @@ function T.RankInfo(cap)
     local t={name=b.name,minimum=b.minimum,level=b.level,spell=p.ranks[cap/75+1],method="trainer"}
     if p.gather and not p.book then t.level=1 end
     if p.book then
-        if cap==150 then t.method="book"; t.minimum=125; t.level=p.id==356 and 20 or 1
+        if cap==75 and p.id~=356 then t.level=1
+        elseif cap==150 then t.method="book"; t.minimum=125; t.level=p.id==356 and 20 or 1
         elseif cap==225 then t.method="quest"; t.minimum=225; t.level=35 end
     end
     return t
@@ -54,11 +55,31 @@ function T.LevelEligible(cap)
     local upgrade=T.RankInfo(cap)
     if not upgrade then return false end
     local level=call(UnitLevel,"player")
-    return type(level)~="number" or level<=0 or level>=upgrade.level
+    return upgrade.level<=1 or (type(level)=="number" and level>=upgrade.level)
+end
+-- A decision only applies to this character, profession and current cap.
+function T.CanChoose(rank,cap)
+    local u=T.RankInfo(cap)
+    return not A.db.manualSkill and rank and u and rank<cap and rank>=u.minimum
+        and (A.db.target or 300)>cap and T.LevelEligible(cap)
+end
+function T.Choice(cap)
+    local saved=(A.db.rankChoices or {})[A.Profile().id]
+    return saved and saved.cap==cap and saved.mode or nil
+end
+function T.Choose(id,cap,mode)
+    if A.Profile().id~=id or T.busy or (UnitCastingInfo and UnitCastingInfo("player")) then return end
+    local rank,current=A.Skill(id)
+    if current==cap and T.CanChoose(rank,current) then
+        A.db.rankChoices=A.db.rankChoices or {}
+        A.db.rankChoices[id]={cap=cap,mode=mode}
+    end
+    A.Refresh()
 end
 function T.NeedRank(rank,cap)
-    local upgrade=T.RankInfo(cap)
-    return rank and upgrade and (A.db.target or 300)>cap and T.LevelEligible(cap) and rank>=upgrade.minimum
+    if not rank or not cap or (A.db.target or 300)<=cap then return false end
+    if rank>=cap then return T.LevelEligible(cap) end
+    return T.CanChoose(rank,cap) and T.Choice(cap)~="continue"
 end
 function T.CraftLimit(rank,cap)
     local upgrade=T.RankInfo(cap)

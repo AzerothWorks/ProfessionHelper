@@ -280,7 +280,9 @@ function A.DrawSteps(steps,from,counts,prep,active,prepIndex,progress)
             r.sub:SetText(tr("Stock: ")..p.have.."/"..p.required..tr("  |  missing ")..p.missing)
         elseif progress and progress[s.key] then
             local i=progress[s.key]
-            if i.historical then r.sub:SetText(tr("Passed before tracking"))
+            if s.enchant and q>0 then
+                r.sub:SetText(tr("Approx. ")..q..tr(" remaining").."  |  Skill "..math.max(from,s.lo).." → "..math.min(s.hi,A.db.target))
+            elseif i.historical then r.sub:SetText(tr("Passed before tracking"))
             else
                 r.sub:SetText(i.done.."/"..i.goal..tr(" crafted  |  ")..(i.left==0 and i.skillLeft==0 and tr("complete") or (i.left==0 and tr("skill needed") or (tr("missing ")..i.left))))
             end

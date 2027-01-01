@@ -29,6 +29,19 @@ local function edit(p,x,y,w)
     e:SetNumeric(true) e:SetMaxLetters(3)
     return e
 end
+-- Limit a refill to this step even when the overall target is 300.
+-- Revalidate against live skill before quoting or purchasing on the AH.
+function A.EnchantRows(key)
+    if A.Profile().id~=333 or A.db.manualSkill then return {} end
+    local rank=A.Skill(333)
+    if not rank then return {} end
+    local step=A.ActiveStep(A.Profile().steps(A.db),rank,A.db.target)
+    if not step or not step.enchant or step.key~=key then return {} end
+    local count=max(1,A.Planner.CraftCount(step,rank,A.db.target)+((A.db.extras or {})[key] or 0))
+    local req={}
+    for _,m in ipairs(step.mats) do req[m[1]]=(req[m[1]] or 0)+m[2]*count end
+    return A.Planner.Allocate(req,A.Owned(),{smelt=false})
+end
 function A.GoalRows()
     local rank=A.Skill(A.Profile().id)
     if not rank then rank=1 end
@@ -80,8 +93,8 @@ function A.MakeWizard()
     if A.wizard then return end
     local f=CreateFrame("Frame","ProfessionHelperWizard",UIParent,"BackdropTemplate")
     A.wizard=f
-    f:SetSize(650,665) f:SetPoint("CENTER")
-    f:SetScale(min(1,(UIParent:GetWidth()-36)/650,(UIParent:GetHeight()-36)/665))
+    f:SetSize(650,697) f:SetPoint("CENTER")
+    f:SetScale(min(1,(UIParent:GetWidth()-36)/650,(UIParent:GetHeight()-36)/697))
     f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
     f:SetBackdropColor(.045,.065,.09,.98) f:SetBackdropBorderColor(.32,.39,.45,1)
     f:SetFrameStrata("HIGH") f:SetClampedToScreen(true) f:SetMovable(true) f:EnableMouse(true)
@@ -97,7 +110,9 @@ function A.MakeWizard()
     local close=CreateFrame("Button",nil,f,"UIPanelCloseButton") close:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,0)
     label(f,16,-14,355,20,GOLD):SetText("ProfessionHelper  |cffa4aab4"..A.version.."|r")
     f.profileButton=button(f,374,-10,242,28,tr("Select profession"),A.ShowProfiles)
-    f.skill=label(f,16,-43,615,13,MUTED)
+    f.skill=label(f,16,-43,350,13,MUTED)
+    f.rankSwitch=button(f,374,-39,242,24,"",function() if f.rankFn then f.rankFn() end end)
+    f.rankSwitch:Hide()
     label(f,16,-72,132,14):SetText(tr("Train to skill"))
     f.goal=edit(f,149,-67,62) f.goal:SetText(tostring(A.db.target))
     f.goal:SetScript("OnEnterPressed",function(self) local n=self:GetText() self:ClearFocus() A.SetGoal(n) end)
@@ -128,6 +143,8 @@ function A.MakeWizard()
     f.detail=label(card,12,-65,594,13)
     f.detail:SetHeight(64)
     f.action=button(card,12,-133,594,34,tr("Open ")..A.ProfileName(A.Profile()),function() if f.actionFn then f.actionFn() end end)
+    f.proceed=button(card,314,-133,292,34,"",function() if f.proceedFn then f.proceedFn() end end)
+    f.proceed:Hide()
     f.seedLabel=label(card,12,-130,190,12)
     f.seedLabel:SetText(tr("Already crafted:"))
     f.seed=edit(card,199,-125,58)
@@ -141,8 +158,18 @@ function A.MakeWizard()
     button(f,505,-588,129,27,tr("Report bug"),A.ShowBugReport)
     f.nav=button(f,333,-588,165,27,"/way",function() if f.navKind then A.Nav.Go(f.navKind,f.navRank) end end)
     f.navText=label(f,16,-620,618,11,GOLD)
-    f.navText:SetHeight(22)
-    f.bankLine=label(f,16,-642,618,10,MUTED)
+    f.navText:SetHeight(17)
+    f.keep=label(f,16,-671,454,12,{1,.39,.27})
+    f.keep:SetHeight(22)
+    f.keepButton=button(f,472,-664,162,25,tr("Show keep list"),function() A.Keep.Warn() end)
+    f.bankLine=label(f,16,-644,435,10,MUTED)
+    f.bankToggle=button(f,459,-638,175,23,"",function()
+        -- Discard the open shopping quote before changing its inventory basis.
+        if A.AH.ui and A.AH.ui:IsShown() then A.AH.ui:Hide() end
+        A.db.includeBank=not A.db.includeBank
+        A.ScanBags()
+        A.Refresh()
+    end)
     f:Hide()
 end
 function A.DrawWizardMaterials(f,rows,seed)
@@ -192,15 +219,29 @@ function A.DrawWizard()
     local f=A.wizard
     if not f or not f:IsShown() then return end
     local t=A.CraftState(true)
+    f.keep:SetText(A.Keep.Label(t))
+    f.keepButton:SetEnabled(A.Keep.HasItems())
     A.wizardRows=A.GoalRows()
     local missing,quantity,reserved=0,0,0
     local list=A.AH.MakeRows(A.wizardRows)
     local vendors=A.Nav.Vendors(A.wizardRows)
     local vendor
+    local profileID=A.Profile().id
+    local firstAid=profileID==129
+    local canChoose=A.Trainer.CanChoose(t.rank,t.cap)
+    local mode=canChoose and A.Trainer.Choice(t.cap)
+    local continuing=mode=="continue"
+    local preferCurrent=firstAid or continuing or (t.rank and t.cap and t.rank<t.cap
+        and A.db.target>t.cap and not A.Trainer.LevelEligible(t.cap))
+    -- First Aid books have dedicated rankbook and schematic actions.
+    -- Keep them in the goal totals, without routing to a future book.
+    local function deferred(id)
+        return id==A.Profile().book or (firstAid and (id==16112 or id==16113))
+    end
     local priority={[5956]=1,[2880]=2,[3857]=3,[16042]=4,[16047]=5}
     table.sort(vendors,function(a,b) return (priority[a.id] or 99)<(priority[b.id] or 99) end)
     for _,v in ipairs(vendors) do
-        if v.id~=16047 or (t.rank or 0)>=275 then vendor=v break end
+        if not deferred(v.id) and (v.id~=16047 or (t.rank or 0)>=275) then vendor=v break end
     end
     for _,r in ipairs(list) do missing=missing+1 quantity=quantity+r.qty end
     for id,n in pairs(A.db.ahPending or {}) do
@@ -215,6 +256,7 @@ function A.DrawWizard()
     f.shopping:SetText(totalTypes>0 and (totalTypes..tr(" items to buy · ")..missing.." AH / "..#vendors.." NPC") or (reserved>0 and tr("Items in incoming mail") or tr("|cff75db9cNo purchases needed|r")))
     f.list:SetEnabled(t.reason~="seed")
     f.list:SetText(A.AH.IsOpen() and tr("Shopping and prices") or tr("Full shopping list"))
+    f.bankToggle:SetText(A.db.includeBank and tr("Skip bank") or tr("Include bank"))
     f.bankLine:SetText(A.db.includeBank and (A.db.bankTime and tr("Bank: saved inventory included") or tr("Bank: visit first to avoid unnecessary purchases.")) or tr("Bank: not included"))
     f.extra:Hide() f.extraFn=nil
     f.navKind=nil f.navRank=nil f.navDestination=nil f.navText:SetText("") f.nav:SetEnabled(false)
@@ -227,6 +269,8 @@ function A.DrawWizard()
         return d and function() A.Nav.Go(kind,rank) end or nil
     end
     f.seedLabel:Hide() f.seed:Hide() f.seedSave:Hide()
+    f.proceed:Hide() f.proceedFn=nil
+    f.action:SetWidth(594)
     f.action:Show() f.action:SetEnabled(true)
     f.craftAmount=t.batch
     local function nextAction(stage,title,detail,action,fn)
@@ -241,6 +285,14 @@ function A.DrawWizard()
         f.action:SetText(action or "") f.actionFn=fn f.action:SetEnabled(fn~=nil)
     end
     local cast=UnitCastingInfo and UnitCastingInfo("player")
+    local function train() A.Trainer.Choose(profileID,t.cap,"train") end
+    local function proceed() A.Trainer.Choose(profileID,t.cap,"continue") end
+    f.rankSwitch:Hide() f.rankFn=nil
+    if mode and not cast and not A.Trainer.busy then
+        f.rankSwitch:SetText(continuing and tr("Train next rank") or tr("Continue to ")..t.cap)
+        f.rankFn=continuing and train or proceed
+        f.rankSwitch:Show()
+    end
     f.stop:SetEnabled(cast~=nil or A.Tracker.batch~=nil)
     local trainer,trainerMsg,trainerState=A.Trainer.Find()
     A.Trainer.displayed=trainer
@@ -260,6 +312,8 @@ function A.DrawWizard()
             nextAction(tr("SMELTING"),tr("Smelt ")..smelt.output.." × "..name,detail..tr(". Open Mining at a forge."),tr("Open Mining / Smelting"),A.OpenMining)
         elseif smelt.reason=="recipe" then
             nextAction(tr("SMELTING"),tr("Learn smelting recipe for ")..name,tr("Mining is open, but the recipe is not learned. Visit a Mining trainer."),tr("Refresh"),function() A.ScanBags() A.Refresh() end)
+        elseif smelt.reason=="space" then
+            nextAction(tr("SMELTING"),name,tr("Free bag space. Keep the marked components."),tr("Refresh"),A.Refresh)
         elseif smelt.reason then
             nextAction(tr("SMELTING"),tr("Smelt ")..name,detail..tr(". Check materials, forge and Mining window."),tr("Refresh"),function() A.ScanBags() A.Refresh() end)
         else
@@ -274,6 +328,13 @@ function A.DrawWizard()
         nextAction(tr("CRAFTING"),step and A.StepName(step) or tr("Crafting in progress"),tr("Let the game finish crafting. The guide updates automatically."),tr("Wait…"),nil)
     elseif A.Trainer.IsOpen() and A.Trainer.busy then
         nextAction(tr("TRAINING"),tr("Training…"),A.Trainer.status or tr("Waiting for trainer."),tr("Wait…"),nil)
+    elseif canChoose and not mode then
+        local u=A.Trainer.RankInfo(t.cap)
+        nextAction(tr("NEXT RANK"),u.name.." "..A.ProfileName(A.Profile()),
+            tr("Train now or continue to your current skill cap. Your goal stays at ")..A.db.target..".",
+            tr("Train next rank"),train)
+        f.action:SetWidth(292)
+        f.proceed:SetText(tr("Continue to ")..t.cap) f.proceedFn=proceed f.proceed:Show()
     elseif trainer and trainer.rank then
         nextAction(tr("TRAINING"),tr("Learn ")..trainer.name,
             tr("Trainer open: ")..(trainer.trainer or A.Trainer.NpcName())..tr("  |  Cost: ")..A.AH.Money(trainer.cost)..tr(". Learn the next rank before crafting more."),
@@ -312,7 +373,7 @@ function A.DrawWizard()
         if f.seedKey~=step.key then f.seed:SetText(tostring(progress.done)) end f.seedKey=step.key
     elseif t.reason=="done" then
         nextAction(tr("DONE"),tr("Goal reached!"),tr("The skill goal and all recorded guide steps are complete."),tr("Choose a higher goal"),function() f.goal:SetFocus() end)
-    elseif trainer then
+    elseif trainer and not (continuing and (not t.blocked or t.reason=="open" or t.reason=="gather")) then
         nextAction(tr("TRAINING"),tr("Learn ")..trainer.name,
             tr("Trainer open: ")..(trainer.trainer or A.Trainer.NpcName())..tr("  |  Cost: ")..A.AH.Money(trainer.cost)..tr(". Only the displayed recipe/rank is purchased."),
             trainer.rank and tr("Train next rank") or tr("Learn recipe"),A.Trainer.Buy)
@@ -376,8 +437,35 @@ function A.DrawWizard()
             if hint then detail=detail.." "..hint end
             nextAction(tr("TRAINING"),tr("Learn ")..A.StepName(step),detail,kind=="quest" and tr("/way to quest giver") or kind=="ah" and tr("/way to AH (plan)") or tr("/way to trainer"),travel)
         end
-    elseif t.reason=="enchant" then
-        nextAction(tr("ENCHANT"),A.StepName(step),t.status..tr(" You have materials for ")..t.available..tr(" crafts. Repeat in the game window."),tr("Open Enchanting"),A.OpenProfession)
+    elseif t.enchantLine and (t.reason=="enchant" or t.reason=="open" or t.reason=="materials") then
+        local detail=t.enchantLine
+        if t.now>0 then
+            nextAction(tr("ENCHANT"),A.StepName(step),detail.."\n"..tr("Select the item manually. Stop at the skill goal."),tr("Open Enchanting"),A.OpenProfession)
+        else
+            local row=A.MaterialRows(A.EnchantRows(step.key))[1]
+            if row and row.buy>0 then
+                local title=tr("Buy ")..row.buy.." × "..row.name
+                if row.kind=="npc" then
+                    nextAction(tr("VENDOR"),title,detail,tr("/way to vendor"),nav(row.id))
+                elseif A.AH.IsOpen() then
+                    nextAction(tr("SHOPPING"),title,detail,tr("View prices and buy"),function() A.AH.Open(true,step.key,t.goal) end)
+                else
+                    nextAction(tr("SHOPPING"),title,detail,tr("/way to nearest AH"),nav("ah"))
+                end
+            elseif row and row.bankNeed>0 then
+                nextAction(tr("MATERIALS"),tr("Collect from the bank"),detail.."\n"..row.bankNeed.." × "..row.name,tr("/way to bank"),nav("bank"))
+            elseif row and row.post>0 then
+                nextAction(tr("MATERIALS"),tr("Collect mail"),detail.."\n"..row.post.." × "..row.name,tr("/way to mailbox"),nav("mail"))
+            else
+                nextAction(tr("MATERIALS"),A.StepName(step),detail,tr("Refresh"),function() A.ScanBags() A.Refresh() end)
+            end
+        end
+    elseif t.reason=="space" then
+        nextAction(tr("MATERIALS"),A.StepName(step),t.status,tr("Refresh"),A.Refresh)
+    elseif preferCurrent and t.reason=="open" and #b==0 and #s==0 and #m==0 then
+        nextAction(tr("CRAFT"),A.StepName(step),description,tr("Open ")..A.ProfileName(A.Profile()),A.OpenProfession)
+    elseif not t.blocked and (preferCurrent or t.prep or A.Keep.Consumes(step)) then
+        nextAction(tr("CRAFT"),A.StepName(step),description.."\n"..t.batch..tr(" crafts in this batch."),tr("Craft ")..t.batch..tr(" pcs."),function() A.CraftCurrent(true,true) end)
     elseif missing>0 and A.AH.IsOpen() then
         nextAction(tr("SHOPPING"),tr("Buy missing materials"),missing..tr(" material types / ")..quantity..tr(" pcs. to skill ")..A.db.target..tr(". Choose the cheapest offers and confirm purchases."),tr("View prices and buy"),A.OpenShopping)
     elseif (missing>0 or vendor) and A.db.includeBank and not A.db.bankTime and not A.bankOpen and A.Nav.Nearest("bank") then
@@ -386,7 +474,9 @@ function A.DrawWizard()
             tr("/way to bank"),nav("bank"))
     elseif vendor then
         local others={}
-        for i=2,#vendors do others[#others+1]=vendors[i].qty.." × "..vendors[i].name end
+        for _,v in ipairs(vendors) do
+            if v~=vendor and not deferred(v.id) then others[#others+1]=v.qty.." × "..v.name end
+        end
         nextAction(tr("VENDOR"),tr("Buy ")..vendor.qty.." × "..vendor.name,
           A.Nav.VendorHint(vendor.id)..tr(" Normal price before discount: ")..A.AH.Money(vendor.qty*(A.vendorPrice[vendor.id] or 0)).."."..(#others>0 and (tr(" Then: ")..table.concat(others,", ")) or "")..tr(" Inventory updates after purchase."),
           tr("/way to vendor"),nav(vendor.id))
@@ -412,7 +502,7 @@ function A.DrawWizard()
     -- trip to AH or training before the current cap. Respect craft blocking.
     if not cast and not t.blocked and not (trainer and trainer.rank) and f.stage:GetText()~=tr("CRAFT") and f.stage:GetText()~=tr("DONE") then
         f.extra:SetText(tr("Craft ")..t.batch..tr(" pcs.")) f.extraFn=function() A.CraftCurrent(true,true) end f.extra:Show()
-    elseif not cast and t.reason=="open" and not (trainer and trainer.rank) and f.stage:GetText()~=tr("CRAFT") then
+    elseif not cast and t.reason=="open" and not t.enchantLine and not (trainer and trainer.rank) and f.stage:GetText()~=tr("CRAFT") then
         f.extra:SetText(tr("Open ")..A.ProfileName(A.Profile())) f.extraFn=A.OpenProfession f.extra:Show()
     end
 end

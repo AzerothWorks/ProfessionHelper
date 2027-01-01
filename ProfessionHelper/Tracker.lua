@@ -34,7 +34,21 @@ end
 -- condition; additional unlucky crafts are tracked as well.
 function T.Plan(steps,rank,target,owned,extras)
     T.Init(rank)
-    return A.Planner.ProgressPlan(steps,rank,target,owned,extras)
+    local counts,prep,active,pi,info=A.Planner.ProgressPlan(steps,rank,target,owned,extras)
+    -- If a skill recipe can consume saved parts now, do it before restocking.
+    if pi and not steps[pi].tool and rank<target then
+        for j,s in ipairs(steps) do
+            if rank>=s.lo and rank<s.hi and counts[s.key]>0 and not s.stock then
+                local uses,ready=false,true
+                for _,m in ipairs(s.mats) do
+                    if m[1]==steps[pi].output then uses=true end
+                    if (A.bags[m[1]] or 0)<m[2] then ready=false end
+                end
+                if uses and ready then active=j pi=nil break end
+            end
+        end
+    end
+    return counts,prep,active,pi,info
 end
 function A.CurrentPlan(steps,from,target,owned,extras)
     if A.db.manualSkill then return A.Planner.ProgressPlan(steps,from,target,owned,extras) end

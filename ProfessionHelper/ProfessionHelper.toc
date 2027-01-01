@@ -3,7 +3,7 @@
 ## Notes-deDE: Berufs-, Material- und Herstellungshelfer für WoW Forever.
 ## Notes: Unified professions leveling and crafting guide for WoW Forever.
 ## Author: AzerothWorks
-## Version: 0.2.1
+## Version: 0.2.5
 ## SavedVariablesPerCharacter: ProfessionHelperDB
 Locale.lua
 Data.lua
@@ -11,6 +11,7 @@ Names.lua
 Profiles.lua
 Planner.lua
 Inventory.lua
+Keep.lua
 Tracker.lua
 Craft.lua
 Minimap.lua
@@ -20,4 +21,5 @@ Trainer.lua
 Navigation.lua
 BugReport.lua
 Wizard.lua
+Vendor.lua
 Main.lua

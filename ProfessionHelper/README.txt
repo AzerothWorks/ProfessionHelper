@@ -1,5 +1,36 @@
-PROFESSIONHELPER 0.2.1 – WORLD OF WARCRAFT: FOREVER
-23 December 2026
+PROFESSIONHELPER 0.2.5 – WORLD OF WARCRAFT: FOREVER
+Version 0.2.5 | 1 January 2027
+Next rank: choose training guidance or continue to the current cap.
+Switch back using the button next to your skill. The choice is saved per
+character, profession and rank. Choosing training never spends money.
+First Aid: craft available bandages first. Books remain on the full shopping list until needed.
+Open a merchant for a quote for the active profession and full skill goal.
+Buy available starts a queue. Close either window to cancel remaining buys.
+Only coin offers are used. Packs are bought whole, without exceeding demand.
+Bank stock uses the last snapshot if enabled. Visit the bank to refresh it.
+If a purchase times out, check your bags before restarting.
+
+The active profession and its current skill goal determine what to keep.
+Check the red line in the simple guide. Show keep list prints the quantities
+to retain from your bags. Opening a vendor also prints this reminder.
+Item tooltips show the planned total to keep in bags after included bank stock.
+These are warnings only. Manual and automatic sales remain possible.
+Changing professions or goals changes the list. An unmarked item may still be
+useful for another profession or a later goal.
+
+Batches use ordinary free bag slots and known partial stacks. For unknown
+outputs the estimate allows one craft per slot. Fine Leather Belt batches
+are limited to five. Once Dark Leather Belt is available, the guide prefers
+using ready parts first. Click again to begin each new batch.
+
+Skip bank in the bottom right excludes bank stock for this character across professions. Include bank restores the saved inventory.
+
+Enchanting. Manual enchants show the estimated attempts left and how many you can do now. When bags run out, use the main action for a step-only refill. The full shopping list still covers the entire goal.
+27 December 2026
+
+At login ProfessionHelper pauses if ForeverProfessionMaster is loaded.
+To use ProfessionHelper, disable ForeverProfessionMaster in AddOns and /reload.
+No other addon settings are changed. Type /ph to repeat the warning.
 
 INSTALL / UPDATE
 1. Log out of the game.

@@ -31,6 +31,10 @@ end
 function H.Ready()
     return result("IsThrottledMessageSystemReady")~=false
 end
+local function shoppingRows()
+    if H.enchantKey then return A.EnchantRows(H.enchantKey) end
+    return A.GoalRows()
+end
 function H.MakeRows(source)
     local p=pending()
     local rows={}
@@ -185,10 +189,10 @@ function H.Scan()
     A.Refresh()
     local selected={}
     for _,r in ipairs(H.rows) do selected[r.id]=r.selected end
-    H.materialSource=H.goalMode and A.GoalRows() or A.lastRows
+    H.materialSource=H.goalMode and shoppingRows() or A.lastRows
     H.rows=H.MakeRows(H.materialSource)
     for _,r in ipairs(H.rows) do if selected[r.id]==false then r.selected=false end end
-    H.scope=H.goalMode and ("Skill "..(A.Skill(A.Profile().id) or "?").." → "..A.db.target) or (A.frame and A.frame.planTitle and A.frame.planTitle:GetText() or tr("Selected material plan"))
+    H.scope=H.goalMode and ("Skill "..(A.Skill(A.Profile().id) or "?").." → "..(H.enchantGoal or A.db.target)) or (A.frame and A.frame.planTitle and A.frame.planTitle:GetText() or tr("Selected material plan"))
     for _,row in ipairs(H.rows) do H.queue[#H.queue+1]=row end
     H.scanning=#H.rows>0
     msg(#H.rows>0 and tr("Finding current prices…") or tr("No missing AH materials in this plan."))
@@ -227,7 +231,7 @@ function H.BuySelected()
     -- Revalidate all remaining quantities with current inventory and pending
     -- deliveries. New quantities must be scanned before authorizing a quote.
     A.ScanBags()
-    local current=H.MakeRows(H.goalMode and A.GoalRows() or A.lastRows)
+    local current=H.MakeRows(H.goalMode and shoppingRows() or A.lastRows)
     local wanted={}
     for _,r in ipairs(current) do wanted[r.id]=r.qty end
     for _,row in ipairs(H.rows) do
@@ -259,7 +263,7 @@ function H.StartPurchase(row)
     A.ScanBags()
     if H.goalMode then
         local expected=0
-        for _,r in ipairs(H.MakeRows(A.GoalRows())) do if r.id==row.id then expected=r.qty break end end
+        for _,r in ipairs(H.MakeRows(shoppingRows())) do if r.id==row.id then expected=r.qty break end end
         if expected~=row.qty then msg(tr("Requirements changed. Scan prices again.")) return end
     end
     local e=row.estimate
@@ -434,7 +438,7 @@ function H.MakeUI()
     f.mail=btn(f,282,-70,176,tr("Mail collected"),function()
         if H.quote or H.scanning then return end
         A.db.ahPending={} A.ScanBags() A.Refresh()
-        if H.IsOpen() then H.Scan() else H.materialSource=H.goalMode and A.GoalRows() or A.lastRows H.rows=H.MakeRows(H.materialSource) H.Draw() end
+        if H.IsOpen() then H.Scan() else H.materialSource=H.goalMode and shoppingRows() or A.lastRows H.rows=H.MakeRows(H.materialSource) H.Draw() end
     end)
     f.balance=label(f,470,-76,270,12)
     f.reserved=label(f,18,-100,720,11,{0.66,0.74,0.82})
@@ -466,7 +470,8 @@ function H.DisplayRows()
     local output={}
     if H.materialSource and A.MaterialRows then
         local source=H.materialSource
-        if H.goalMode and A.wizard and A.wizard:IsShown() then source=A.wizardRows or source
+        if H.enchantKey then source=shoppingRows()
+        elseif H.goalMode and A.wizard and A.wizard:IsShown() then source=A.wizardRows or source
         elseif not H.goalMode and A.lastRows then source=A.lastRows end
         for _,r in ipairs(A.MaterialRows(source)) do
             if r.buy>0 or r.post>0 then
@@ -584,7 +589,12 @@ function H.Draw()
     f.needsScan=needsScan
     f.cancel:SetEnabled(q and q.stage~="buying" and true or false)
 end
-function H.Open(goalMode)
+function H.Open(goalMode,enchantKey,goal)
+    if H.enchantKey~=enchantKey then
+        if H.quote or H.scanning then H.ui:Show() return end
+        H.rows={}
+    end
+    H.enchantKey,H.enchantGoal=enchantKey,goal
     if H.goalMode~=(goalMode==true) or H.goalTarget~=A.db.target then
         H.rows={} H.goalTarget=A.db.target
     end
@@ -594,9 +604,9 @@ function H.Open(goalMode)
     if H.quote then H.Draw()
     elseif H.IsOpen() then H.Scan()
     else
-        H.materialSource=H.goalMode and A.GoalRows() or A.lastRows
+        H.materialSource=H.goalMode and shoppingRows() or A.lastRows
         H.rows=H.MakeRows(H.materialSource)
-        H.scope=H.goalMode and ("Skill "..(A.Skill(A.Profile().id) or "?").." → "..A.db.target) or tr("Selected material plan")
+        H.scope=H.goalMode and ("Skill "..(A.Skill(A.Profile().id) or "?").." → "..(H.enchantGoal or A.db.target)) or tr("Selected material plan")
         msg(tr("Open Auction House – the guide fetches prices automatically."))
     end
 end
